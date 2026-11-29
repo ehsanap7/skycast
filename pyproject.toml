@@ -43,6 +43,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "boto3-stubs~=1.44.9",
     "pre-commit>=4.7.0",
     "prefect>=3.9.4,<4",
     "pytest>=9.2.0",
