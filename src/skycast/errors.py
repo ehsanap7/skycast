@@ -19,3 +19,7 @@ class TemporarySourceError(DataSourceError):
 
 class StorageError(SkyCastError):
     """A dataset could not be read or written."""
+
+
+class OrchestrationError(SkyCastError):
+    """The scheduler could not run a job."""

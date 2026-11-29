@@ -1,19 +1,24 @@
 """Command-line entry point for SkyCast."""
 
 import argparse
+import importlib
 import logging
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from types import ModuleType
 
 from skycast import __version__
 from skycast.config import DEFAULT_CONFIG_DIR, load_settings
 from skycast.data.contracts import SourceKind
 from skycast.data.pipeline import PipelineSummary, run_data_pipeline
-from skycast.errors import ConfigError, SkyCastError
+from skycast.errors import ConfigError, OrchestrationError, SkyCastError
 from skycast.ingestion.runner import UpdateSummary, update_source
+from skycast.live_status import live_status
 
 logger = logging.getLogger(__name__)
+
+REFRESH_TIMEOUT_SECONDS = 1800.0
 
 
 def _greet(_args: argparse.Namespace) -> int:
@@ -71,22 +76,44 @@ def _update_data(args: argparse.Namespace) -> int:
     )
 
 
-def _start_schedules(config_dir: Path) -> None:
-    """Load Prefect only when schedules are requested."""
+def _load_prefect_module(name: str) -> ModuleType:
+    """Import a Prefect-based module only when a command needs it."""
     try:
-        from skycast.ingestion.flows import serve_schedules
+        return importlib.import_module(name)
     except ModuleNotFoundError as err:
         if err.name and err.name.split(".")[0] == "prefect":
             raise ConfigError(
                 "Prefect is not installed. Run: uv sync --extra orchestration"
             ) from err
         raise
-    serve_schedules(load_settings(config_dir), config_dir)
+
+
+def _start_schedules(config_dir: Path) -> None:
+    """Serve the scheduled updates."""
+    flows = _load_prefect_module("skycast.ingestion.flows")
+    flows.serve_schedules(load_settings(config_dir), config_dir)
 
 
 def _schedule_data(args: argparse.Namespace) -> int:
     """Start the scheduled data updates."""
     return _guarded(lambda: _start_schedules(args.config_dir), "Data schedule")
+
+
+def _run_refresh(timeout_seconds: float) -> None:
+    """Run every update job now and report each outcome."""
+    refresh = _load_prefect_module("skycast.ingestion.refresh")
+    with live_status(sys.stderr) as show_status:
+        results = refresh.refresh_now(timeout_seconds, show_status)
+    for result in results:
+        print(f"{result.deployment}: {result.state} in {result.seconds:.0f} s")
+    failed = [result.deployment for result in results if not result.completed]
+    if failed:
+        raise OrchestrationError(f"Not completed: {', '.join(failed)}")
+
+
+def _refresh_data(args: argparse.Namespace) -> int:
+    """Ask the running scheduler to update all sources now."""
+    return _guarded(lambda: _run_refresh(args.timeout), "Data refresh")
 
 
 def _run_migration(config_dir: Path) -> None:
@@ -129,6 +156,8 @@ def _build_parser() -> argparse.ArgumentParser:
     update = _add_command(actions, "update", "fetch one source and rebuild", _update_data)
     update.add_argument("--source", required=True, choices=[kind.value for kind in SourceKind])
     _add_command(actions, "schedule", "run scheduled updates until stopped", _schedule_data)
+    refresh = _add_command(actions, "refresh", "run all update jobs now", _refresh_data)
+    refresh.add_argument("--timeout", type=float, default=REFRESH_TIMEOUT_SECONDS)
     _add_command(actions, "migrate", "copy local data to object storage", _migrate_data)
     return parser
 
