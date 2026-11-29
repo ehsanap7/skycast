@@ -116,7 +116,18 @@ Dataset files are ignored by git. The command is safe to rerun.
 
 ### Update the data
 
-The Docker scheduler normally runs updates. To run one update manually, stop it first:
+The Docker scheduler normally runs updates. To run both update jobs now, up to the current time,
+while the scheduler keeps running:
+
+```bash
+uv run --env-file .env skycast data refresh
+```
+
+This asks the scheduler to run the archive job, then the recent job, and waits for both. Runs still
+happen one at a time and the schedules do not change. It needs `PREFECT_API_URL` in `.env`
+(see `.env.example`).
+
+To run one update without the scheduler, stop it first:
 
 ```bash
 docker compose stop skycast-scheduler
