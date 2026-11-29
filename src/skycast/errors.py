@@ -23,3 +23,7 @@ class StorageError(SkyCastError):
 
 class OrchestrationError(SkyCastError):
     """The scheduler could not run a job."""
+
+
+class ContractError(SkyCastError):
+    """Stored data does not match the contract its readers expect."""
