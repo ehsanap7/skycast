@@ -75,10 +75,10 @@ def _update_data(args: argparse.Namespace) -> int:
     )
 
 
-def _load_flows() -> ModuleType:
-    """Import the Prefect flows only when a command needs them."""
+def _load_prefect_module(name: str) -> ModuleType:
+    """Import a Prefect-based module only when a command needs it."""
     try:
-        return importlib.import_module("skycast.ingestion.flows")
+        return importlib.import_module(name)
     except ModuleNotFoundError as err:
         if err.name and err.name.split(".")[0] == "prefect":
             raise ConfigError(
@@ -89,7 +89,8 @@ def _load_flows() -> ModuleType:
 
 def _start_schedules(config_dir: Path) -> None:
     """Serve the scheduled updates."""
-    _load_flows().serve_schedules(load_settings(config_dir), config_dir)
+    flows = _load_prefect_module("skycast.ingestion.flows")
+    flows.serve_schedules(load_settings(config_dir), config_dir)
 
 
 def _schedule_data(args: argparse.Namespace) -> int:
@@ -99,9 +100,9 @@ def _schedule_data(args: argparse.Namespace) -> int:
 
 def _run_refresh(timeout_seconds: float) -> None:
     """Run every update job now and report each outcome."""
-    results = _load_flows().refresh_now(timeout_seconds)
+    results = _load_prefect_module("skycast.ingestion.refresh").refresh_now(timeout_seconds)
     for result in results:
-        print(f"{result.deployment}: {result.state}")
+        print(f"{result.deployment}: {result.state} in {result.seconds:.0f} s")
     failed = [result.deployment for result in results if not result.completed]
     if failed:
         raise OrchestrationError(f"Not completed: {', '.join(failed)}")

@@ -123,9 +123,10 @@ while the scheduler keeps running:
 uv run --env-file .env skycast data refresh
 ```
 
-This asks the scheduler to run the archive job, then the recent job, and waits for both. Runs still
-happen one at a time and the schedules do not change. It needs `PREFECT_API_URL` in `.env`
-(see `.env.example`).
+This asks the scheduler to run the archive job, then the recent job, and waits for both. While it
+waits it prints each run's state, every step's log lines, and a link to the run in the Prefect UI.
+Runs still happen one at a time and the schedules do not change. It needs `PREFECT_API_URL` in
+`.env` (see `.env.example`).
 
 To run one update without the scheduler, stop it first:
 

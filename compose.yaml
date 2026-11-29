@@ -60,6 +60,7 @@ services:
     image: ${SKYCAST_IMAGE:-skycast-scheduler:local}
     environment:
       PREFECT_API_URL: http://prefect-server:4200/api
+      PREFECT_LOGGING_EXTRA_LOGGERS: skycast
       PREFECT_SERVER_ANALYTICS_ENABLED: "false"
       SKYCAST_S3_ENDPOINT: http://seaweedfs:8333
       SKYCAST_S3_ACCESS_KEY: ${SKYCAST_S3_ACCESS_KEY:-}
