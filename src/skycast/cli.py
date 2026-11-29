@@ -14,6 +14,7 @@ from skycast.data.contracts import SourceKind
 from skycast.data.pipeline import PipelineSummary, run_data_pipeline
 from skycast.errors import ConfigError, OrchestrationError, SkyCastError
 from skycast.ingestion.runner import UpdateSummary, update_source
+from skycast.live_status import live_status
 
 logger = logging.getLogger(__name__)
 
@@ -100,7 +101,9 @@ def _schedule_data(args: argparse.Namespace) -> int:
 
 def _run_refresh(timeout_seconds: float) -> None:
     """Run every update job now and report each outcome."""
-    results = _load_prefect_module("skycast.ingestion.refresh").refresh_now(timeout_seconds)
+    refresh = _load_prefect_module("skycast.ingestion.refresh")
+    with live_status(sys.stderr) as show_status:
+        results = refresh.refresh_now(timeout_seconds, show_status)
     for result in results:
         print(f"{result.deployment}: {result.state} in {result.seconds:.0f} s")
     failed = [result.deployment for result in results if not result.completed]

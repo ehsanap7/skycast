@@ -1,6 +1,7 @@
 """Run the scheduled update jobs on demand and follow their progress."""
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from time import monotonic, sleep
 from uuid import UUID
@@ -24,8 +25,9 @@ from skycast.ingestion.flows import (
 
 logger = logging.getLogger(__name__)
 
-POLL_SECONDS = 2.0
-HEARTBEAT_SECONDS = 10.0
+POLL_SECONDS = 1.0
+
+type StatusCallback = Callable[[str], None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,7 +47,6 @@ class _Progress:
     started: float = field(default_factory=monotonic)
     logs_seen: int = 0
     state: str | None = None
-    last_report: float = field(default_factory=monotonic)
     task_names: dict[UUID, str] = field(default_factory=dict)
 
     def elapsed(self) -> float:
@@ -109,22 +110,26 @@ def _report_logs(client: SyncPrefectClient, run_id: UUID, progress: _Progress) -
 
 
 def _report_state(run: FlowRun, progress: _Progress) -> None:
-    """Show state changes, and a heartbeat while nothing changes."""
+    """Log a run's state when it changes."""
     state = _state_name(run)
-    now = monotonic()
     if state != progress.state:
         logger.info("%s is %s (%.0f s)", run.name, state, progress.elapsed())
-    elif now - progress.last_report >= HEARTBEAT_SECONDS:
-        logger.info("Still %s%s (%.0f s)", state.lower(), _hint(state), progress.elapsed())
-    else:
-        return
-    progress.state = state
-    progress.last_report = now
+        progress.state = state
 
 
 def _hint(state: str) -> str:
     """Explain a wait that is not obvious from the state name."""
-    return ", waiting for the scheduler to pick it up" if state == "Scheduled" else " ..."
+    return ", waiting for the scheduler to pick it up" if state == "Scheduled" else ""
+
+
+def _status_text(run: FlowRun, progress: _Progress) -> str:
+    """Describe what a run is doing right now, with the time so far."""
+    state = _state_name(run)
+    return f"{run.name}: {state.lower()}{_hint(state)} ... {progress.elapsed():.0f} s"
+
+
+def _no_status(_text: str) -> None:
+    """Ignore status updates."""
 
 
 def _is_done(run: FlowRun, progress: _Progress, timeout_seconds: float) -> bool:
@@ -133,7 +138,9 @@ def _is_done(run: FlowRun, progress: _Progress, timeout_seconds: float) -> bool:
     return finished or progress.elapsed() >= timeout_seconds
 
 
-def _follow(client: SyncPrefectClient, run_id: UUID, timeout_seconds: float) -> FlowRun:
+def _follow(
+    client: SyncPrefectClient, run_id: UUID, timeout_seconds: float, show_status: StatusCallback
+) -> FlowRun:
     """Poll a run until it finishes or the wait runs out, reporting progress."""
     progress = _Progress()
     while True:
@@ -142,24 +149,32 @@ def _follow(client: SyncPrefectClient, run_id: UUID, timeout_seconds: float) -> 
         _report_state(run, progress)
         if _is_done(run, progress, timeout_seconds):
             return run
+        show_status(_status_text(run, progress))
         sleep(POLL_SECONDS)
 
 
-def _run_now(client: SyncPrefectClient, name: str, timeout_seconds: float) -> RefreshResult:
+def _run_now(
+    client: SyncPrefectClient, name: str, timeout_seconds: float, show_status: StatusCallback
+) -> RefreshResult:
     """Start one deployment now and follow it to the end."""
     started = monotonic()
     run = _start(name)
     logger.info("Started %s as %s: %s", name, run.name, _run_url(run.id))
     try:
-        run = _follow(client, run.id, timeout_seconds)
+        run = _follow(client, run.id, timeout_seconds, show_status)
     except httpx.HTTPError as err:
         raise OrchestrationError(f"Lost contact with the Prefect server: {err}") from err
     completed = run.state is not None and run.state.is_completed()
     return RefreshResult(name, _state_name(run), completed, monotonic() - started)
 
 
-def refresh_now(timeout_seconds: float) -> list[RefreshResult]:
-    """Ask the scheduler to run every update job now."""
+def refresh_now(
+    timeout_seconds: float, show_status: StatusCallback = _no_status
+) -> list[RefreshResult]:
+    """Ask the scheduler to run every update job now, reporting progress while it waits."""
     _require_api_url()
     with get_client(sync_client=True) as client:
-        return [_run_now(client, name, timeout_seconds) for name in refresh_deployment_names()]
+        return [
+            _run_now(client, name, timeout_seconds, show_status)
+            for name in refresh_deployment_names()
+        ]

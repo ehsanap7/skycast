@@ -128,18 +128,19 @@ def test_progress_shows_states_and_run_logs(
     assert client.task_lookups == 2
 
 
-def test_heartbeat_while_state_does_not_change(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    """A long wait in one state still prints a sign of life."""
-    monkeypatch.setattr(refresh, "HEARTBEAT_SECONDS", 0.0)
-    states = [Running(), Running(), Completed()]
+def test_status_is_shown_on_every_poll_until_done(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each poll while waiting updates the status text; a finished run does not."""
+    states = [Scheduled(), Running(), Running(), Completed()]
     _use(monkeypatch, FakeClient({ARCHIVE: states, RECENT: [Completed()]}))
+    shown: list[str] = []
 
-    with caplog.at_level(logging.INFO, logger=refresh.__name__):
-        main(["data", "refresh"])
+    refresh.refresh_now(60, shown.append)
 
-    assert any(record.getMessage().startswith("Still running") for record in caplog.records)
+    assert shown == [
+        "run: scheduled, waiting for the scheduler to pick it up ... 0 s",
+        "run: running ... 0 s",
+        "run: running ... 0 s",
+    ]
 
 
 def test_failed_run_gives_error_exit(
