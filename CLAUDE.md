@@ -135,7 +135,11 @@ its own approval.
 | Prefect dependency | Optional `orchestration` extra, installed in the scheduler image | Keeps core and future serving installs small |
 | Object storage | SeaweedFS through the S3 API, behind `DatasetStore` | Maintained and free; the MinIO community repository is archived |
 | Active data store | `storage.backend: s3`; local `data/` kept as a migration backup | Jobs and models share one store, with a verified way to roll back |
+| Model evaluation | Expanding rolling-origin backtest, scoring each year 2019 to 2024, with a 7-day purge before each scored year | Several yearly scores show both accuracy and stability without leakage |
+| Final test | From 2025-01-01, used once before registering; split dates live in config | Tuning on test results would make the reported score too optimistic |
+| Metrics | MAE (main) and RMSE for each target and horizon, plus overall mean MAE | MAE is in °C and easy to explain; RMSE shows large misses |
+| Baselines | Persistence, and a day-of-year average fitted on training years with ±7-day smoothing | Persistence is strong for day 1, the seasonal average for day 7 |
+| Registration rule | Overall mean MAE must beat the better baseline; per-horizon scores are reported | A clear pass/fail gate that does not block on a single far horizon |
 
-**Open decisions** (ask the maintainer, do not assume): model evaluation, Open-Meteo usage limits
-and key needs, preprocessing design patterns (to be adopted from the maintainer's existing
-project).
+**Open decisions** (ask the maintainer, do not assume): Open-Meteo usage limits and key needs,
+preprocessing design patterns (to be adopted from the maintainer's existing project).
