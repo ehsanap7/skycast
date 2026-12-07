@@ -114,6 +114,13 @@ uv run --env-file .env skycast data build
 This validates bronze and writes clean hourly Parquet to silver and model-ready Parquet to gold.
 Dataset files are ignored by git. The command is safe to rerun.
 
+Gold has two parts:
+
+- `training.parquet` (offline features): full history from archive data, only days whose future
+  targets are known.
+- `latest.parquet` (online features): one row with the newest complete day's features, built
+  from archive and recent data. Prediction uses this row, and every data build refreshes it.
+
 ### Update the data
 
 The Docker scheduler normally runs updates. To run both update jobs now, up to the current time,
