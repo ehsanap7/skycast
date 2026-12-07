@@ -3,7 +3,7 @@
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -85,6 +85,16 @@ class Settings:
     gold: GoldSettings
     ingestion: IngestionSettings
     schedule: ScheduleSettings
+
+
+@dataclass(frozen=True, slots=True)
+class EvaluationSettings:
+    """How models are scored against time."""
+
+    backtest_years: tuple[int, ...]
+    test_start: date
+    test_end: date
+    seasonal_window_days: int
 
 
 def _read_yaml(path: Path) -> Mapping[str, Any]:
@@ -313,4 +323,47 @@ def load_settings(config_dir: Path = DEFAULT_CONFIG_DIR) -> Settings:
         gold=_parse_gold(data),
         ingestion=_parse_ingestion(data),
         schedule=_parse_schedule(data),
+    )
+
+
+def _parse_date(raw: Mapping[str, Any], key: str) -> date:
+    """Read a calendar date written as YYYY-MM-DD."""
+    text = _field(raw, key, str)
+    try:
+        return date.fromisoformat(text)
+    except ValueError as err:
+        raise ConfigError(f"Invalid date for {key}: {text!r}") from err
+
+
+def _parse_backtest_years(raw: Mapping[str, Any]) -> tuple[int, ...]:
+    """Read the first and last scored years of the backtest."""
+    first = _parse_int_range(raw, "first_backtest_year", 1900, 2100)
+    last = _parse_int_range(raw, "last_backtest_year", 1900, 2100)
+    if first > last:
+        raise ConfigError("first_backtest_year cannot be after last_backtest_year")
+    return tuple(range(first, last + 1))
+
+
+def _parse_test_period(raw: Mapping[str, Any], last_year: int) -> tuple[date, date]:
+    """Read a test period that starts after the backtest and ends after it starts."""
+    start, end = _parse_date(raw, "test_start"), _parse_date(raw, "test_end")
+    if start.year <= last_year:
+        raise ConfigError("test_start must be after the last backtest year")
+    if end <= start:
+        raise ConfigError("test_end must be after test_start")
+    return start, end
+
+
+def load_evaluation_settings(config_dir: Path = DEFAULT_CONFIG_DIR) -> EvaluationSettings:
+    """Load and validate model evaluation settings."""
+    model = _read_yaml(config_dir.resolve() / "model.yaml")
+    evaluation = _as_mapping(_field(model, "evaluation", Mapping), "evaluation")
+    baselines = _as_mapping(_field(model, "baselines", Mapping), "baselines")
+    years = _parse_backtest_years(evaluation)
+    test_start, test_end = _parse_test_period(evaluation, years[-1])
+    return EvaluationSettings(
+        backtest_years=years,
+        test_start=test_start,
+        test_end=test_end,
+        seasonal_window_days=_parse_int_range(baselines, "seasonal_window_days", 0, 60),
     )

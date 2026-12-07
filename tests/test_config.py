@@ -1,10 +1,11 @@
 """Tests for settings loading."""
 
+from datetime import date
 from pathlib import Path
 
 import pytest
 
-from skycast.config import load_settings
+from skycast.config import load_evaluation_settings, load_settings
 from skycast.errors import ConfigError
 
 VALID_CITY = """cities:
@@ -152,3 +153,59 @@ def test_invalid_data_config_raises_config_error(
 
     with pytest.raises(ConfigError, match=message):
         load_settings(write_config(tmp_path, data=data))
+
+
+VALID_MODEL = """evaluation:
+  first_backtest_year: 2019
+  last_backtest_year: 2021
+  test_start: "2022-01-01"
+  test_end: "2022-06-30"
+baselines:
+  seasonal_window_days: 7
+"""
+
+
+def write_model_config(root: Path, model: str = VALID_MODEL) -> Path:
+    """Write a model config file and return its directory."""
+    config_dir = root / "config"
+    config_dir.mkdir(exist_ok=True)
+    (config_dir / "model.yaml").write_text(model, encoding="utf-8")
+    return config_dir
+
+
+def test_loads_valid_evaluation_settings(tmp_path: Path) -> None:
+    """Valid model config becomes typed evaluation settings."""
+    settings = load_evaluation_settings(write_model_config(tmp_path))
+
+    assert settings.backtest_years == (2019, 2020, 2021)
+    assert settings.test_start == date(2022, 1, 1)
+    assert settings.test_end == date(2022, 6, 30)
+    assert settings.seasonal_window_days == 7
+
+
+def test_repository_model_config_is_valid() -> None:
+    """The committed model config loads successfully."""
+    settings = load_evaluation_settings(Path(__file__).parents[1] / "config")
+
+    assert settings.backtest_years[0] < settings.test_start.year
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ("first_backtest_year: 2019", "first_backtest_year: 2022", "cannot be after"),
+        ('test_start: "2022-01-01"', 'test_start: "2021-06-01"', "after the last backtest"),
+        ('test_end: "2022-06-30"', 'test_end: "2021-12-31"', "after test_start"),
+        ('test_end: "2022-06-30"', 'test_end: "2022-02-30"', "Invalid date for test_end"),
+        ("seasonal_window_days: 7", "seasonal_window_days: -1", "seasonal_window_days"),
+        ("baselines:\n  seasonal_window_days: 7\n", "", "baselines"),
+    ],
+)
+def test_invalid_model_config_raises_config_error(
+    tmp_path: Path, old: str, new: str, message: str
+) -> None:
+    """Invalid evaluation settings are rejected."""
+    model = VALID_MODEL.replace(old, new)
+
+    with pytest.raises(ConfigError, match=message):
+        load_evaluation_settings(write_model_config(tmp_path, model))
