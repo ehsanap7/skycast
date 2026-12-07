@@ -27,3 +27,7 @@ class OrchestrationError(SkyCastError):
 
 class ContractError(SkyCastError):
     """Stored data does not match the contract its readers expect."""
+
+
+class EvaluationError(SkyCastError):
+    """A model cannot be evaluated on the available data."""
