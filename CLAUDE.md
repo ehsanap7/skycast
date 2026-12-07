@@ -140,6 +140,8 @@ its own approval.
 | Metrics | MAE (main) and RMSE for each target and horizon, plus overall mean MAE | MAE is in °C and easy to explain; RMSE shows large misses |
 | Baselines | Persistence, and a day-of-year average fitted on training years with ±7-day smoothing | Persistence is strong for day 1, the seasonal average for day 7 |
 | Registration rule | Overall mean MAE must beat the better baseline; per-horizon scores are reported | A clear pass/fail gate that does not block on a single far horizon |
+| Model v1 (current) | Tomorrow's high (`temp_max_d1`), scikit-learn linear regression on all gold features | Finish a simple end-to-end ML process first; the rows above are the target for later versions |
+| Model v1 evaluation | One time split from `test_start` in `config/model.yaml`, purge = days ahead; must beat persistence MAE | Easy to explain; the full backtest (#45) is parked |
 
 **Open decisions** (ask the maintainer, do not assume): Open-Meteo usage limits and key needs,
 preprocessing design patterns (to be adopted from the maintainer's existing project).

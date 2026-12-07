@@ -140,6 +140,16 @@ docker compose start skycast-scheduler
 
 Scheduled runs execute one at a time. Do not run a manual update while the scheduler is active.
 
+### Train the model
+
+```bash
+uv run --env-file .env skycast model train
+```
+
+Model version 1 predicts tomorrow's high temperature with a linear model. It trains on gold rows
+before `test_start` in `config/model.yaml`, then prints its MAE on the test rows next to
+persistence ("tomorrow = today"), the baseline it must beat.
+
 ### Run with Docker
 
 Only one scheduler should use the dataset store at a time.

@@ -1,10 +1,11 @@
 """Tests for settings loading."""
 
+from datetime import date
 from pathlib import Path
 
 import pytest
 
-from skycast.config import load_settings
+from skycast.config import load_model_settings, load_settings
 from skycast.errors import ConfigError
 
 VALID_CITY = """cities:
@@ -152,3 +153,40 @@ def test_invalid_data_config_raises_config_error(
 
     with pytest.raises(ConfigError, match=message):
         load_settings(write_config(tmp_path, data=data))
+
+
+def write_model_config(root: Path, model: str) -> Path:
+    """Write a model config file and return its directory."""
+    config_dir = root / "config"
+    config_dir.mkdir(exist_ok=True)
+    (config_dir / "model.yaml").write_text(model, encoding="utf-8")
+    return config_dir
+
+
+def test_loads_model_settings(tmp_path: Path) -> None:
+    """Valid model config becomes typed settings."""
+    config_dir = write_model_config(tmp_path, 'target: temp_max_d1\ntest_start: "2025-01-01"\n')
+
+    settings = load_model_settings(config_dir)
+
+    assert settings.target == "temp_max_d1"
+    assert settings.test_start == date(2025, 1, 1)
+
+
+def test_repository_model_config_is_valid() -> None:
+    """The committed model config loads successfully."""
+    assert load_model_settings(Path(__file__).parents[1] / "config").target
+
+
+@pytest.mark.parametrize(
+    ("model", "message"),
+    [
+        ('test_start: "2025-01-01"\n', "target"),
+        ('target: temp_max_d1\ntest_start: "2025-13-01"\n', "Invalid date for test_start"),
+        ("target: temp_max_d1\n", "test_start"),
+    ],
+)
+def test_invalid_model_config_raises_config_error(tmp_path: Path, model: str, message: str) -> None:
+    """Invalid model settings are rejected."""
+    with pytest.raises(ConfigError, match=message):
+        load_model_settings(write_model_config(tmp_path, model))

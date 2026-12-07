@@ -9,12 +9,14 @@ from pathlib import Path
 from types import ModuleType
 
 from skycast import __version__
-from skycast.config import DEFAULT_CONFIG_DIR, load_settings
+from skycast.config import DEFAULT_CONFIG_DIR, load_model_settings, load_settings
 from skycast.data.contracts import SourceKind
 from skycast.data.pipeline import PipelineSummary, run_data_pipeline
 from skycast.errors import ConfigError, OrchestrationError, SkyCastError
 from skycast.ingestion.runner import UpdateSummary, update_source
 from skycast.live_status import live_status
+from skycast.model.pipeline import train_from_store
+from skycast.model.training import TrainingResult
 
 logger = logging.getLogger(__name__)
 
@@ -116,6 +118,27 @@ def _refresh_data(args: argparse.Namespace) -> int:
     return _guarded(lambda: _run_refresh(args.timeout), "Data refresh")
 
 
+def _print_training(target: str, result: TrainingResult) -> None:
+    """Print how the model scored against persistence."""
+    print(f"Target:          {target}")
+    print(f"Rows:            {result.train_rows:,} train, {result.test_rows:,} test")
+    print(f"Model MAE:       {result.model_mae:.2f} °C")
+    print(f"Persistence MAE: {result.persistence_mae:.2f} °C")
+    verdict = "beats" if result.beats_persistence else "does NOT beat"
+    print(f"Result:          the model {verdict} persistence")
+
+
+def _train_model(args: argparse.Namespace) -> int:
+    """Train the model and report its score."""
+
+    def run() -> None:
+        model_settings = load_model_settings(args.config_dir)
+        result = train_from_store(load_settings(args.config_dir), model_settings)
+        _print_training(model_settings.target, result)
+
+    return _guarded(run, "Model training")
+
+
 def _run_migration(config_dir: Path) -> None:
     """Copy local data to object storage and report it."""
     from skycast.data.migration import run_migration
@@ -138,7 +161,7 @@ def _add_command(
     help_text: str,
     handler: Callable[[argparse.Namespace], int],
 ) -> argparse.ArgumentParser:
-    """Add a data command with the shared config option."""
+    """Add a command with the shared config option."""
     command = actions.add_parser(name, help=help_text)
     command.add_argument("--config-dir", type=Path, default=DEFAULT_CONFIG_DIR)
     command.set_defaults(handler=handler)
@@ -159,6 +182,9 @@ def _build_parser() -> argparse.ArgumentParser:
     refresh = _add_command(actions, "refresh", "run all update jobs now", _refresh_data)
     refresh.add_argument("--timeout", type=float, default=REFRESH_TIMEOUT_SECONDS)
     _add_command(actions, "migrate", "copy local data to object storage", _migrate_data)
+    model = groups.add_parser("model", help="train and evaluate models")
+    model_actions = model.add_subparsers(dest="action", required=True)
+    _add_command(model_actions, "train", "train and score the model", _train_model)
     return parser
 
 
