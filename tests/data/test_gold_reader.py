@@ -1,5 +1,6 @@
 """Tests for reading gold against its contract."""
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -63,6 +64,14 @@ def test_reads_gold_with_roles_and_metadata(tmp_path: Path) -> None:
     assert gold.dataset.feature_columns == tuple(FEATURES)
     assert gold.dataset.target_columns == tuple(TARGETS)
     assert gold.metadata["silver_sha256"] == "abc"
+
+
+def test_reports_the_hash_of_the_data_it_read(tmp_path: Path) -> None:
+    """The returned hash fingerprints the exact gold bytes."""
+    store = _store(tmp_path, _frame(), _metadata())
+
+    expected = hashlib.sha256(store.read_bytes(DATA_KEY)).hexdigest()
+    assert read_gold(store, CITY).data_sha256 == expected
 
 
 def test_newer_minor_version_is_accepted(tmp_path: Path) -> None:

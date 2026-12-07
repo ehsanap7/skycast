@@ -150,6 +150,17 @@ Model version 1 predicts tomorrow's high temperature with a linear model. It tra
 before `test_start` in `config/model.yaml`, then prints its MAE on the test rows next to
 persistence ("tomorrow = today"), the baseline it must beat.
 
+Only a model that beats persistence is registered in the dataset store:
+
+```
+models/city=<slug>/<version>/model.joblib       # the trained model
+models/city=<slug>/<version>/model_card.json    # scores, settings, gold hashes, git commit
+models/city=<slug>/latest.json                  # the version prediction jobs use
+```
+
+A version is the UTC training time and is never overwritten. `latest.json` is updated last, so
+readers always see a complete model.
+
 ### Run with Docker
 
 Only one scheduler should use the dataset store at a time.

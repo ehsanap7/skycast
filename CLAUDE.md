@@ -142,6 +142,7 @@ its own approval.
 | Registration rule | Overall mean MAE must beat the better baseline; per-horizon scores are reported | A clear pass/fail gate that does not block on a single far horizon |
 | Model v1 (current) | Tomorrow's high (`temp_max_d1`), scikit-learn linear regression on all gold features | Finish a simple end-to-end ML process first; the rows above are the target for later versions |
 | Model v1 evaluation | One time split from `test_start` in `config/model.yaml`, purge = days ahead; must beat persistence MAE | Easy to explain; the full backtest (#45) is parked |
+| Model registry | Versioned folders in the dataset store (`models/city=<slug>/<UTC time>/`) with a JSON model card and a `latest.json` pointer | Lineage from gold and code to model without another service; MLflow can replace it later |
 
 **Open decisions** (ask the maintainer, do not assume): Open-Meteo usage limits and key needs,
 preprocessing design patterns (to be adopted from the maintainer's existing project).

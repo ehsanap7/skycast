@@ -1,6 +1,7 @@
 """Tests for training the first model."""
 
 from datetime import date, timedelta
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -10,6 +11,7 @@ from skycast.cli import main
 from skycast.config import ModelSettings
 from skycast.data.gold import GoldDataset
 from skycast.data.gold_reader import StoredGold
+from skycast.data.storage import LocalStore
 from skycast.errors import ConfigError
 from skycast.model import pipeline
 from skycast.model.training import parse_target, time_split, train_and_evaluate
@@ -72,12 +74,12 @@ def test_unknown_target_is_rejected() -> None:
 
 
 def test_train_command_prints_scores(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """The command shows both scores and the verdict."""
-    stored = StoredGold(dataset=_gold(), metadata={})
+    """The command shows both scores, the verdict, and the registered version."""
+    stored = StoredGold(dataset=_gold(), metadata={}, data_sha256="abc")
     monkeypatch.setattr(pipeline, "read_gold", lambda _store, _city: stored)
-    monkeypatch.setattr(pipeline, "build_store", lambda _storage: None)
+    monkeypatch.setattr(pipeline, "build_store", lambda _storage: LocalStore(tmp_path))
     monkeypatch.setattr("skycast.cli.load_model_settings", lambda _dir: SETTINGS)
 
     exit_code = main(["model", "train"])
@@ -86,3 +88,4 @@ def test_train_command_prints_scores(
     assert exit_code == 0
     assert "Persistence MAE" in output
     assert "the model beats persistence" in output
+    assert "Registered:      2" in output
