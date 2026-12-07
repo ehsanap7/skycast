@@ -2067,6 +2067,7 @@ source = { editable = "." }
 dependencies = [
     { name = "boto3" },
     { name = "httpx" },
+    { name = "joblib" },
     { name = "numpy" },
     { name = "pandas" },
     { name = "pyarrow" },
@@ -2093,6 +2094,7 @@ dev = [
 requires-dist = [
     { name = "boto3", specifier = ">=1.44.9" },
     { name = "httpx", specifier = ">=0.28.1" },
+    { name = "joblib", specifier = ">=1.6.0" },
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "pandas", specifier = ">=3.1.1" },
     { name = "prefect", marker = "extra == 'orchestration'", specifier = ">=3.9.4,<4" },
