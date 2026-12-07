@@ -140,6 +140,17 @@ docker compose start skycast-scheduler
 
 Scheduled runs execute one at a time. Do not run a manual update while the scheduler is active.
 
+### Score the baselines
+
+```bash
+uv run --env-file .env skycast model baselines
+```
+
+This reads gold, runs the backtest set in `config/model.yaml` (one expanding-window fold per year,
+with a purge as long as the forecast horizon), and prints MAE and RMSE per target for persistence
+and the seasonal average. The better baseline is the score a model must beat. The test period is
+not used here.
+
 ### Run with Docker
 
 Only one scheduler should use the dataset store at a time.

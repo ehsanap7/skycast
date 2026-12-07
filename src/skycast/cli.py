@@ -9,12 +9,14 @@ from pathlib import Path
 from types import ModuleType
 
 from skycast import __version__
-from skycast.config import DEFAULT_CONFIG_DIR, load_settings
+from skycast.config import DEFAULT_CONFIG_DIR, load_evaluation_settings, load_settings
 from skycast.data.contracts import SourceKind
 from skycast.data.pipeline import PipelineSummary, run_data_pipeline
 from skycast.errors import ConfigError, OrchestrationError, SkyCastError
 from skycast.ingestion.runner import UpdateSummary, update_source
 from skycast.live_status import live_status
+from skycast.model.evaluation import BacktestReport, comparison_table
+from skycast.model.pipeline import backtest_baselines
 
 logger = logging.getLogger(__name__)
 
@@ -116,6 +118,34 @@ def _refresh_data(args: argparse.Namespace) -> int:
     return _guarded(lambda: _run_refresh(args.timeout), "Data refresh")
 
 
+def _print_backtest(reports: list[BacktestReport]) -> None:
+    """Print baseline scores per target and overall."""
+    folds = ", ".join(reports[0].by_fold().index)
+    print(f"Backtest folds: {folds}\n")
+    print(comparison_table(reports).to_string(float_format="{:.2f}".format))
+    print()
+    for report in reports:
+        spread = report.by_fold()
+        print(
+            f"{report.name:<12} overall MAE {report.overall_mae():.2f} °C"
+            f"  (folds {spread.min():.2f} to {spread.max():.2f})"
+        )
+    best = min(reports, key=lambda report: report.overall_mae())
+    print(f"\nBaseline to beat: {best.name} ({best.overall_mae():.2f} °C)")
+
+
+def _model_baselines(args: argparse.Namespace) -> int:
+    """Score the baselines on the backtest folds."""
+    return _guarded(
+        lambda: _print_backtest(
+            backtest_baselines(
+                load_settings(args.config_dir), load_evaluation_settings(args.config_dir)
+            )
+        ),
+        "Baseline backtest",
+    )
+
+
 def _run_migration(config_dir: Path) -> None:
     """Copy local data to object storage and report it."""
     from skycast.data.migration import run_migration
@@ -138,7 +168,7 @@ def _add_command(
     help_text: str,
     handler: Callable[[argparse.Namespace], int],
 ) -> argparse.ArgumentParser:
-    """Add a data command with the shared config option."""
+    """Add a command with the shared config option."""
     command = actions.add_parser(name, help=help_text)
     command.add_argument("--config-dir", type=Path, default=DEFAULT_CONFIG_DIR)
     command.set_defaults(handler=handler)
@@ -159,6 +189,9 @@ def _build_parser() -> argparse.ArgumentParser:
     refresh = _add_command(actions, "refresh", "run all update jobs now", _refresh_data)
     refresh.add_argument("--timeout", type=float, default=REFRESH_TIMEOUT_SECONDS)
     _add_command(actions, "migrate", "copy local data to object storage", _migrate_data)
+    model = groups.add_parser("model", help="evaluate and train models")
+    model_actions = model.add_subparsers(dest="action", required=True)
+    _add_command(model_actions, "baselines", "score baselines on the backtest", _model_baselines)
     return parser
 
 
