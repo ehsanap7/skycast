@@ -1,5 +1,6 @@
 """Read gold for models and check it against its contract."""
 
+import hashlib
 import json
 import logging
 from collections.abc import Mapping
@@ -37,6 +38,7 @@ class StoredGold:
 
     dataset: GoldDataset
     metadata: Mapping[str, Any]
+    data_sha256: str
 
 
 def _parse_metadata(content: bytes, key: str) -> dict[str, Any]:
@@ -102,7 +104,8 @@ def read_gold(store: DatasetStore, city_slug: str) -> StoredGold:
     metadata_key = dataset_key(Layer.GOLD, city_slug, GOLD_METADATA_FILE)
     data_key = dataset_key(Layer.GOLD, city_slug, GOLD_DATA_FILE)
     metadata = _parse_metadata(store.read_bytes(metadata_key), metadata_key)
-    frame = read_parquet_bytes(store.read_bytes(data_key), data_key)
+    content = store.read_bytes(data_key)
+    frame = read_parquet_bytes(content, data_key)
     _validate(frame, metadata, city_slug)
     logger.info("Read %d gold rows for %s", len(frame), city_slug)
     dataset = GoldDataset(
@@ -110,4 +113,5 @@ def read_gold(store: DatasetStore, city_slug: str) -> StoredGold:
         feature_columns=tuple(metadata["feature_columns"]),
         target_columns=tuple(metadata["target_columns"]),
     )
-    return StoredGold(dataset=dataset, metadata=metadata)
+    digest = hashlib.sha256(content).hexdigest()
+    return StoredGold(dataset=dataset, metadata=metadata, data_sha256=digest)
