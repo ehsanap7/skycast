@@ -34,6 +34,7 @@ def _print_summary(summary: PipelineSummary) -> None:
     print(f"Silver: {summary.silver_rows:,} rows")
     print(f"Gold:   {summary.gold_rows:,} rows")
     print(f"Saved:  {summary.gold_key}")
+    print(f"Latest: {summary.latest_date} (features for prediction)")
 
 
 def _print_update(summary: UpdateSummary) -> None:

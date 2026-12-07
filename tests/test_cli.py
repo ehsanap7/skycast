@@ -119,6 +119,8 @@ def test_data_build_creates_silver_and_gold(
     assert (data / "silver" / "city=sample" / "hourly.parquet").is_file()
     assert (data / "silver" / "city=sample" / "quality_report.json").is_file()
     assert (data / "gold" / "city=sample" / "metadata.json").is_file()
+    assert (data / "gold" / "city=sample" / "latest.parquet").is_file()
+    assert "Latest: " in output
     assert len(gold) == 7
     assert not gold.isna().any().any()
 
