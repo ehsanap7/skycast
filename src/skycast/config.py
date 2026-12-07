@@ -3,7 +3,7 @@
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -85,6 +85,14 @@ class Settings:
     gold: GoldSettings
     ingestion: IngestionSettings
     schedule: ScheduleSettings
+
+
+@dataclass(frozen=True, slots=True)
+class ModelSettings:
+    """What the model predicts and where its test period starts."""
+
+    target: str
+    test_start: date
 
 
 def _read_yaml(path: Path) -> Mapping[str, Any]:
@@ -313,4 +321,21 @@ def load_settings(config_dir: Path = DEFAULT_CONFIG_DIR) -> Settings:
         gold=_parse_gold(data),
         ingestion=_parse_ingestion(data),
         schedule=_parse_schedule(data),
+    )
+
+
+def _parse_date(raw: Mapping[str, Any], key: str) -> date:
+    """Read a calendar date written as YYYY-MM-DD."""
+    text = _field(raw, key, str)
+    try:
+        return date.fromisoformat(text)
+    except ValueError as err:
+        raise ConfigError(f"Invalid date for {key}: {text!r}") from err
+
+
+def load_model_settings(config_dir: Path = DEFAULT_CONFIG_DIR) -> ModelSettings:
+    """Load and validate model settings."""
+    model = _read_yaml(config_dir.resolve() / "model.yaml")
+    return ModelSettings(
+        target=_field(model, "target", str), test_start=_parse_date(model, "test_start")
     )
