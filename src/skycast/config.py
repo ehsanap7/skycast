@@ -66,10 +66,11 @@ class IngestionSettings:
 
 @dataclass(frozen=True, slots=True)
 class ScheduleSettings:
-    """When ingestion runs and how it retries."""
+    """When the scheduled jobs run and how ingestion retries."""
 
     recent_cron: str
     archive_cron: str
+    predict_cron: str
     retries: int
     retry_base_seconds: int
 
@@ -298,11 +299,12 @@ def _parse_cron(raw: Mapping[str, Any], key: str) -> str:
 
 
 def _parse_schedule(raw: Mapping[str, Any]) -> ScheduleSettings:
-    """Build the ingestion schedule settings."""
+    """Build the schedule settings."""
     schedule = _as_mapping(_field(raw, "schedule", Mapping), "schedule")
     return ScheduleSettings(
         recent_cron=_parse_cron(schedule, "recent_cron"),
         archive_cron=_parse_cron(schedule, "archive_cron"),
+        predict_cron=_parse_cron(schedule, "predict_cron"),
         retries=_parse_int_range(schedule, "retries", 1, 10),
         retry_base_seconds=_parse_int_range(schedule, "retry_base_seconds", 0, 3600),
     )

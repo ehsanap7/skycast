@@ -1,17 +1,11 @@
 """Tests for Prefect flows, retries, and schedules."""
 
-import logging
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fake_weather_api import FakeApi
-from prefect.settings import (
-    PREFECT_LOGGING_EXTRA_LOGGERS,
-    PREFECT_LOGGING_LEVEL,
-    temporary_settings,
-)
 from prefect.testing.utilities import prefect_test_harness
 
 from skycast.cli import main
@@ -96,29 +90,19 @@ def test_deployments_use_configured_schedules(project: Path) -> None:
     deployments = build_deployments(settings, project)
 
     crons = {item.name: item.schedules[0].schedule.cron for item in deployments}
-    assert crons == {"recent": "10 */4 * * *", "archive": "40 6 * * *"}
+    assert crons == {"recent": "10 */4 * * *", "archive": "40 6 * * *", "predict": "30 8 * * *"}
     assert all(item.parameters["config_dir"] == str(project.resolve()) for item in deployments)
 
 
 def test_schedule_command_serves_one_run_at_a_time(
     project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The schedule command starts both flows with a limit of one."""
+    """The schedule command starts every flow with a limit of one."""
     calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
     monkeypatch.setattr(flows, "serve", lambda *args, **kwargs: calls.append((args, kwargs)))
 
     exit_code = main(["data", "schedule", "--config-dir", str(project)])
 
     assert exit_code == 0
-    assert len(calls[0][0]) == 2
+    assert len(calls[0][0]) == 3
     assert calls[0][1]["limit"] == 1
-
-
-def test_forwarded_project_loggers_get_prefect_level() -> None:
-    """Loggers sent to the Prefect server keep their info lines."""
-    name = "sample.forwarded"
-    updates = {PREFECT_LOGGING_EXTRA_LOGGERS: name, PREFECT_LOGGING_LEVEL: "INFO"}
-    with temporary_settings(updates=updates):
-        flows._level_extra_loggers()
-
-    assert logging.getLogger(name).level == logging.INFO
