@@ -168,6 +168,26 @@ models/city=<slug>/latest.json                  # the version prediction jobs us
 A version is the UTC training time and is never overwritten. `latest.json` is updated last, so
 readers always see a complete model.
 
+### Make a forecast
+
+The scheduler runs the `predict-weather` job daily at `predict_cron` (08:30 UTC by default, after
+the morning data update has completed the previous local day). To run it now:
+
+```bash
+uv run --env-file .env skycast model predict
+```
+
+It loads the latest registered model and `gold/city=<slug>/latest.parquet`, predicts the target,
+and saves one JSON file per target day:
+
+```
+predictions/city=<slug>/<target>/<target_date>.json
+```
+
+Each file holds the forecast, the model version, the feature date, and the exact feature values,
+so every prediction can be traced back to its model and inputs. A rerun for the same day
+replaces the earlier forecast.
+
 ### Run with Docker
 
 Only one scheduler should use the dataset store at a time.

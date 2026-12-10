@@ -144,6 +144,7 @@ its own approval.
 | Model v1 evaluation | One time split from `test_start` in `config/model.yaml`, purge = days ahead; must beat persistence MAE | Easy to explain; the full backtest (#45) is parked |
 | Model registry | Versioned folders in the dataset store (`models/city=<slug>/<UTC time>/`) with a JSON model card and a `latest.json` pointer | Lineage from gold and code to model without another service; MLflow can replace it later |
 | Online features | `gold/city=<slug>/latest.parquet`: one row for the newest complete day, from archive and recent hours, written by every data build | Live prediction needs today's inputs; training gold stops days earlier and uses archive data only |
+| Batch prediction | Daily Prefect job (`predict_cron`) writes `predictions/city=<slug>/<target>/<target_date>.json` with model version, feature date, and input values | Stored forecasts feed the app and monitoring, and each one is traceable |
 
 **Open decisions** (ask the maintainer, do not assume): Open-Meteo usage limits and key needs,
 preprocessing design patterns (to be adopted from the maintainer's existing project).
