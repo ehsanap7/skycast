@@ -61,6 +61,7 @@ DATE_COLUMN = "date"
 GOLD_CONTRACT_VERSION = "1.0.0"
 GOLD_DATA_FILE = "training.parquet"
 GOLD_METADATA_FILE = "metadata.json"
+GOLD_LATEST_FILE = "latest.parquet"
 
 INTERPOLATED_COLUMNS: tuple[str, ...] = (
     "temperature_2m",

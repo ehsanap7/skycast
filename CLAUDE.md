@@ -143,6 +143,7 @@ its own approval.
 | Model v1 (current) | Tomorrow's high (`temp_max_d1`), scikit-learn linear regression on all gold features | Finish a simple end-to-end ML process first; the rows above are the target for later versions |
 | Model v1 evaluation | One time split from `test_start` in `config/model.yaml`, purge = days ahead; must beat persistence MAE | Easy to explain; the full backtest (#45) is parked |
 | Model registry | Versioned folders in the dataset store (`models/city=<slug>/<UTC time>/`) with a JSON model card and a `latest.json` pointer | Lineage from gold and code to model without another service; MLflow can replace it later |
+| Online features | `gold/city=<slug>/latest.parquet`: one row for the newest complete day, from archive and recent hours, written by every data build | Live prediction needs today's inputs; training gold stops days earlier and uses archive data only |
 
 **Open decisions** (ask the maintainer, do not assume): Open-Meteo usage limits and key needs,
 preprocessing design patterns (to be adopted from the maintainer's existing project).
