@@ -5,6 +5,7 @@ import importlib
 import logging
 import sys
 from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
 
@@ -16,6 +17,7 @@ from skycast.errors import ConfigError, OrchestrationError, SkyCastError
 from skycast.ingestion.runner import UpdateSummary, update_source
 from skycast.live_status import live_status
 from skycast.model.pipeline import TrainingRun, train_from_store
+from skycast.prediction.forecast import Forecast, predict_and_save
 
 logger = logging.getLogger(__name__)
 
@@ -141,6 +143,24 @@ def _train_model(args: argparse.Namespace) -> int:
     return _guarded(run, "Model training")
 
 
+def _print_forecast(forecast: Forecast, key: str) -> None:
+    """Print a forecast and where it was saved."""
+    print(f"Target:   {forecast.target} for {forecast.target_date}")
+    print(f"Forecast: {forecast.value:.1f} °C")
+    print(f"Inputs:   features of {forecast.feature_date}, model {forecast.model_version}")
+    print(f"Saved:    {key}")
+
+
+def _predict(args: argparse.Namespace) -> int:
+    """Predict with the latest model now and store the forecast."""
+
+    def run() -> None:
+        forecast, key = predict_and_save(load_settings(args.config_dir), datetime.now(UTC))
+        _print_forecast(forecast, key)
+
+    return _guarded(run, "Prediction")
+
+
 def _run_migration(config_dir: Path) -> None:
     """Copy local data to object storage and report it."""
     from skycast.data.migration import run_migration
@@ -184,9 +204,10 @@ def _build_parser() -> argparse.ArgumentParser:
     refresh = _add_command(actions, "refresh", "run all update jobs now", _refresh_data)
     refresh.add_argument("--timeout", type=float, default=REFRESH_TIMEOUT_SECONDS)
     _add_command(actions, "migrate", "copy local data to object storage", _migrate_data)
-    model = groups.add_parser("model", help="train and evaluate models")
+    model = groups.add_parser("model", help="train models and make forecasts")
     model_actions = model.add_subparsers(dest="action", required=True)
     _add_command(model_actions, "train", "train, score, and register the model", _train_model)
+    _add_command(model_actions, "predict", "forecast with the latest model now", _predict)
     return parser
 
 

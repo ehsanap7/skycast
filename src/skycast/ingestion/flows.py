@@ -1,13 +1,11 @@
-"""Prefect flows and schedules for weather ingestion."""
+"""Prefect flows for weather ingestion, and the schedules of every job."""
 
-import logging
 from pathlib import Path
 from typing import Any
 
 from prefect import flow, serve, task
 from prefect.cache_policies import NO_CACHE
 from prefect.deployments.runner import RunnerDeployment
-from prefect.settings import get_current_settings
 from prefect.tasks import exponential_backoff
 
 from skycast.config import DEFAULT_CONFIG_DIR, Settings, load_settings
@@ -17,10 +15,13 @@ from skycast.errors import TemporarySourceError
 from skycast.ingestion.client import WeatherResponse
 from skycast.ingestion.ingest import IngestResult
 from skycast.ingestion.runner import UpdateSummary, fetch_source, record_source, summarize_update
+from skycast.prediction.flows import predict_weather
+from skycast.prefect_logging import level_extra_loggers
 
 MAX_CONCURRENT_RUNS = 1
 RECENT_DEPLOYMENT = "recent"
 ARCHIVE_DEPLOYMENT = "archive"
+PREDICT_DEPLOYMENT = "predict"
 
 
 def _is_temporary(_task: Any, _task_run: Any, state: Any) -> bool:
@@ -52,16 +53,9 @@ def build_task(settings: Settings) -> PipelineSummary:
     return run_data_pipeline(settings)
 
 
-def _level_extra_loggers() -> None:
-    """Give forwarded project loggers Prefect's log level, which Prefect does not copy."""
-    logging_settings = get_current_settings().logging
-    for name in logging_settings.extra_loggers:
-        logging.getLogger(name).setLevel(logging_settings.level)
-
-
 def _update(kind: SourceKind, config_dir: str) -> UpdateSummary:
     """Run the update steps for one source."""
-    _level_extra_loggers()
+    level_extra_loggers()
     settings = load_settings(Path(config_dir))
     schedule = settings.schedule
     delays = exponential_backoff(schedule.retry_base_seconds)(schedule.retries)
@@ -92,6 +86,9 @@ def build_deployments(settings: Settings, config_dir: Path) -> list[RunnerDeploy
         ),
         update_archive.to_deployment(
             name=ARCHIVE_DEPLOYMENT, cron=settings.schedule.archive_cron, parameters=parameters
+        ),
+        predict_weather.to_deployment(
+            name=PREDICT_DEPLOYMENT, cron=settings.schedule.predict_cron, parameters=parameters
         ),
     ]
 

@@ -46,6 +46,7 @@ ingestion:
 schedule:
   recent_cron: "10 */4 * * *"
   archive_cron: "40 6 * * *"
+  predict_cron: "30 8 * * *"
   retries: 3
   retry_base_seconds: 0
 """
