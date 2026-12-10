@@ -13,6 +13,7 @@ from skycast import __version__
 from skycast.config import DEFAULT_CONFIG_DIR, load_model_settings, load_settings
 from skycast.data.contracts import SourceKind
 from skycast.data.pipeline import PipelineSummary, run_data_pipeline
+from skycast.data.storage import build_store
 from skycast.errors import ConfigError, OrchestrationError, SkyCastError
 from skycast.ingestion.runner import UpdateSummary, update_source
 from skycast.live_status import live_status
@@ -22,6 +23,8 @@ from skycast.prediction.forecast import Forecast, predict_and_save
 logger = logging.getLogger(__name__)
 
 REFRESH_TIMEOUT_SECONDS = 1800.0
+DEFAULT_API_HOST = "127.0.0.1"
+DEFAULT_API_PORT = 8000
 
 
 def _greet(_args: argparse.Namespace) -> int:
@@ -80,21 +83,28 @@ def _update_data(args: argparse.Namespace) -> int:
     )
 
 
-def _load_prefect_module(name: str) -> ModuleType:
-    """Import a Prefect-based module only when a command needs it."""
+OPTIONAL_EXTRAS: dict[str, tuple[str, str]] = {
+    "prefect": ("Prefect", "orchestration"),
+    "fastapi": ("FastAPI", "serving"),
+    "uvicorn": ("uvicorn", "serving"),
+}
+
+
+def _load_optional_module(name: str) -> ModuleType:
+    """Import a module that needs an optional extra, only when a command uses it."""
     try:
         return importlib.import_module(name)
     except ModuleNotFoundError as err:
-        if err.name and err.name.split(".")[0] == "prefect":
-            raise ConfigError(
-                "Prefect is not installed. Run: uv sync --extra orchestration"
-            ) from err
+        missing = (err.name or "").split(".")[0]
+        if missing in OPTIONAL_EXTRAS:
+            label, extra = OPTIONAL_EXTRAS[missing]
+            raise ConfigError(f"{label} is not installed. Run: uv sync --extra {extra}") from err
         raise
 
 
 def _start_schedules(config_dir: Path) -> None:
     """Serve the scheduled updates."""
-    flows = _load_prefect_module("skycast.ingestion.flows")
+    flows = _load_optional_module("skycast.ingestion.flows")
     flows.serve_schedules(load_settings(config_dir), config_dir)
 
 
@@ -105,7 +115,7 @@ def _schedule_data(args: argparse.Namespace) -> int:
 
 def _run_refresh(timeout_seconds: float) -> None:
     """Run every update job now and report each outcome."""
-    refresh = _load_prefect_module("skycast.ingestion.refresh")
+    refresh = _load_optional_module("skycast.ingestion.refresh")
     with live_status(sys.stderr) as show_status:
         results = refresh.refresh_now(timeout_seconds, show_status)
     for result in results:
@@ -161,6 +171,20 @@ def _predict(args: argparse.Namespace) -> int:
     return _guarded(run, "Prediction")
 
 
+def _run_api(config_dir: Path, host: str, port: int) -> None:
+    """Start the forecast API until stopped."""
+    app_module = _load_optional_module("skycast.api.app")
+    uvicorn = _load_optional_module("uvicorn")
+    settings = load_settings(config_dir)
+    app = app_module.create_app(settings, build_store(settings.storage))
+    uvicorn.run(app, host=host, port=port)
+
+
+def _serve(args: argparse.Namespace) -> int:
+    """Serve real-time forecasts over HTTP."""
+    return _guarded(lambda: _run_api(args.config_dir, args.host, args.port), "API")
+
+
 def _run_migration(config_dir: Path) -> None:
     """Copy local data to object storage and report it."""
     from skycast.data.migration import run_migration
@@ -208,6 +232,9 @@ def _build_parser() -> argparse.ArgumentParser:
     model_actions = model.add_subparsers(dest="action", required=True)
     _add_command(model_actions, "train", "train, score, and register the model", _train_model)
     _add_command(model_actions, "predict", "forecast with the latest model now", _predict)
+    serve = _add_command(groups, "serve", "serve real-time forecasts over HTTP", _serve)
+    serve.add_argument("--host", default=DEFAULT_API_HOST)
+    serve.add_argument("--port", type=int, default=DEFAULT_API_PORT)
     return parser
 
 
