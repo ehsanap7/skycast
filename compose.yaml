@@ -115,5 +115,30 @@ services:
       start_period: 10s
     restart: unless-stopped
 
+  skycast-app:
+    build: .
+    image: ${SKYCAST_IMAGE:-skycast-scheduler:local}
+    command: ["skycast", "app", "--host", "0.0.0.0", "--config-dir", "/app/config"]
+    environment:
+      SKYCAST_API_URL: http://skycast-api:8000
+    ports:
+      - "127.0.0.1:${SKYCAST_APP_PORT:-8501}:8501"
+    volumes:
+      - ${SKYCAST_CONFIG_DIR:-./config}:/app/config:ro
+    depends_on:
+      skycast-api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3)
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+
 volumes:
   prefect-data:
