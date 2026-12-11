@@ -188,6 +188,25 @@ Each file holds the forecast, the model version, the feature date, and the exact
 so every prediction can be traced back to its model and inputs. A rerun for the same day
 replaces the earlier forecast.
 
+### Real-time forecast API
+
+```bash
+uv sync --extra serving
+uv run --env-file .env skycast serve
+```
+
+```bash
+curl http://127.0.0.1:8000/forecast/toronto
+```
+
+`GET /forecast/{city}` predicts now from the latest registered model and the latest features of
+a configured city. It returns the value, target, target date, feature date, and model version.
+An unknown city answers 404; a missing model or features answers 503. `GET /health` checks
+that the API is up, and interactive docs are at <http://127.0.0.1:8000/docs>.
+
+In Docker Compose the API runs as the `skycast-api` service on port 8000
+(`SKYCAST_API_PORT` changes it).
+
 ### Run with Docker
 
 Only one scheduler should use the dataset store at a time.
@@ -200,7 +219,8 @@ docker compose up -d --build     # rebuild after code changes
 docker compose down              # stop, keeping data and run history
 ```
 
-The Prefect UI is available at <http://127.0.0.1:4200>. `config/` is mounted read-only, so changes
+The Prefect UI is available at <http://127.0.0.1:4200> and the forecast API at
+<http://127.0.0.1:8000>. `config/` is mounted read-only, so changes
 to it affect the next run. Prefect history is stored in a Docker volume.
 
 ### Object storage
