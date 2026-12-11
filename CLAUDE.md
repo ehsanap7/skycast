@@ -146,6 +146,7 @@ its own approval.
 | Online features | `gold/city=<slug>/latest.parquet`: one row for the newest complete day, from archive and recent hours, written by every data build | Live prediction needs today's inputs; training gold stops days earlier and uses archive data only |
 | Batch prediction | Daily Prefect job (`predict_cron`) writes `predictions/city=<slug>/<target>/<target_date>.json` with model version, feature date, and input values | Stored forecasts feed the app and monitoring, and each one is traceable |
 | Real-time inference | FastAPI `GET /forecast/{city}` in an optional `serving` extra, run by `skycast serve` and the `skycast-api` Compose service | Small, typed, self-documenting API; predicts from the same latest model and features as the batch job |
+| Web app | One Streamlit page in an optional `app` extra that reads forecasts only through the API; `skycast app` and the `skycast-app` Compose service | Fast to build in Python, and the API stays the single way to get forecasts |
 
 **Open decisions** (ask the maintainer, do not assume): Open-Meteo usage limits and key needs,
 preprocessing design patterns (to be adopted from the maintainer's existing project).
