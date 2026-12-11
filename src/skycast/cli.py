@@ -3,6 +3,8 @@
 import argparse
 import importlib
 import logging
+import os
+import subprocess
 import sys
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
@@ -14,7 +16,7 @@ from skycast.config import DEFAULT_CONFIG_DIR, load_model_settings, load_setting
 from skycast.data.contracts import SourceKind
 from skycast.data.pipeline import PipelineSummary, run_data_pipeline
 from skycast.data.storage import build_store
-from skycast.errors import ConfigError, OrchestrationError, SkyCastError
+from skycast.errors import ConfigError, OrchestrationError, ServiceError, SkyCastError
 from skycast.ingestion.runner import UpdateSummary, update_source
 from skycast.live_status import live_status
 from skycast.model.pipeline import TrainingRun, train_from_store
@@ -23,8 +25,9 @@ from skycast.prediction.forecast import Forecast, predict_and_save
 logger = logging.getLogger(__name__)
 
 REFRESH_TIMEOUT_SECONDS = 1800.0
-DEFAULT_API_HOST = "127.0.0.1"
+DEFAULT_HOST = "127.0.0.1"
 DEFAULT_API_PORT = 8000
+DEFAULT_APP_PORT = 8501
 
 
 def _greet(_args: argparse.Namespace) -> int:
@@ -87,6 +90,7 @@ OPTIONAL_EXTRAS: dict[str, tuple[str, str]] = {
     "prefect": ("Prefect", "orchestration"),
     "fastapi": ("FastAPI", "serving"),
     "uvicorn": ("uvicorn", "serving"),
+    "streamlit": ("Streamlit", "app"),
 }
 
 
@@ -185,6 +189,31 @@ def _serve(args: argparse.Namespace) -> int:
     return _guarded(lambda: _run_api(args.config_dir, args.host, args.port), "API")
 
 
+def _streamlit_command(host: str, port: int) -> list[str]:
+    """Build the command that runs the web page with Streamlit."""
+    page = _load_optional_module("skycast.webapp").__file__
+    page_path = Path(page or "").with_name("page.py")
+    return [
+        sys.executable, "-m", "streamlit", "run", str(page_path),
+        "--server.address", host, "--server.port", str(port),
+        "--server.headless", "true", "--browser.gatherUsageStats", "false",
+    ]  # fmt: skip
+
+
+def _run_app(config_dir: Path, host: str, port: int) -> None:
+    """Start the web app until stopped."""
+    _load_optional_module("streamlit")
+    environment = os.environ | {"SKYCAST_CONFIG_DIR": str(config_dir.resolve())}
+    completed = subprocess.run(_streamlit_command(host, port), env=environment, check=False)
+    if completed.returncode != 0:
+        raise ServiceError(f"The web app stopped with exit code {completed.returncode}")
+
+
+def _app(args: argparse.Namespace) -> int:
+    """Serve the web app."""
+    return _guarded(lambda: _run_app(args.config_dir, args.host, args.port), "Web app")
+
+
 def _run_migration(config_dir: Path) -> None:
     """Copy local data to object storage and report it."""
     from skycast.data.migration import run_migration
@@ -233,8 +262,11 @@ def _build_parser() -> argparse.ArgumentParser:
     _add_command(model_actions, "train", "train, score, and register the model", _train_model)
     _add_command(model_actions, "predict", "forecast with the latest model now", _predict)
     serve = _add_command(groups, "serve", "serve real-time forecasts over HTTP", _serve)
-    serve.add_argument("--host", default=DEFAULT_API_HOST)
+    serve.add_argument("--host", default=DEFAULT_HOST)
     serve.add_argument("--port", type=int, default=DEFAULT_API_PORT)
+    app = _add_command(groups, "app", "serve the web app", _app)
+    app.add_argument("--host", default=DEFAULT_HOST)
+    app.add_argument("--port", type=int, default=DEFAULT_APP_PORT)
     return parser
 
 
