@@ -10,10 +10,10 @@ ENV UV_LINK_MODE=copy \
 WORKDIR /app
 
 COPY pyproject.toml uv.lock README.md LICENSE ./
-RUN uv sync --locked --no-dev --extra orchestration --extra serving --no-install-project
+RUN uv sync --locked --no-dev --extra orchestration --extra serving --extra app --no-install-project
 
 COPY src ./src
-RUN uv sync --locked --no-dev --extra orchestration --extra serving --no-editable
+RUN uv sync --locked --no-dev --extra orchestration --extra serving --extra app --no-editable
 
 RUN useradd --create-home --uid 1000 skycast \
     && mkdir -p /app/data \

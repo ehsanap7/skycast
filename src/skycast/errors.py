@@ -27,3 +27,7 @@ class OrchestrationError(SkyCastError):
 
 class ContractError(SkyCastError):
     """Stored data does not match the contract its readers expect."""
+
+
+class ServiceError(SkyCastError):
+    """A SkyCast service could not answer a request."""

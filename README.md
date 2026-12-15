@@ -207,6 +207,21 @@ that the API is up, and interactive docs are at <http://127.0.0.1:8000/docs>.
 In Docker Compose the API runs as the `skycast-api` service on port 8000
 (`SKYCAST_API_PORT` changes it).
 
+### Web app
+
+```bash
+uv sync --extra app
+uv run skycast app
+```
+
+Open <http://127.0.0.1:8501>, pick a configured city, and the page shows the forecast from the
+API with the day it is for, the weather date it is based on, and the model version. It only talks
+to the API (`SKYCAST_API_URL`, default `http://127.0.0.1:8000`), so start `skycast serve` first.
+If the forecast is for a past day, the page says the data is not up to date.
+
+In Docker Compose the app runs as the `skycast-app` service on port 8501
+(`SKYCAST_APP_PORT` changes it).
+
 ### Run with Docker
 
 Only one scheduler should use the dataset store at a time.
@@ -219,8 +234,8 @@ docker compose up -d --build     # rebuild after code changes
 docker compose down              # stop, keeping data and run history
 ```
 
-The Prefect UI is available at <http://127.0.0.1:4200> and the forecast API at
-<http://127.0.0.1:8000>. `config/` is mounted read-only, so changes
+The Prefect UI is available at <http://127.0.0.1:4200>, the forecast API at
+<http://127.0.0.1:8000>, and the web app at <http://127.0.0.1:8501>. `config/` is mounted read-only, so changes
 to it affect the next run. Prefect history is stored in a Docker volume.
 
 ### Object storage
