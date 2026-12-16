@@ -12,7 +12,12 @@ from pathlib import Path
 from types import ModuleType
 
 from skycast import __version__
-from skycast.config import DEFAULT_CONFIG_DIR, load_model_settings, load_settings
+from skycast.config import (
+    DEFAULT_CONFIG_DIR,
+    load_model_settings,
+    load_monitoring_settings,
+    load_settings,
+)
 from skycast.data.contracts import SourceKind
 from skycast.data.pipeline import PipelineSummary, run_data_pipeline
 from skycast.data.storage import build_store
@@ -20,6 +25,7 @@ from skycast.errors import ConfigError, OrchestrationError, ServiceError, SkyCas
 from skycast.ingestion.runner import UpdateSummary, update_source
 from skycast.live_status import live_status
 from skycast.model.pipeline import TrainingRun, train_from_store
+from skycast.monitoring.performance import MonitoringReport, run_monitoring
 from skycast.prediction.forecast import Forecast, predict_and_save
 
 logger = logging.getLogger(__name__)
@@ -175,6 +181,32 @@ def _predict(args: argparse.Namespace) -> int:
     return _guarded(run, "Prediction")
 
 
+def _print_report(report: MonitoringReport) -> None:
+    """Print how recent forecasts scored."""
+    window = f"{report.window_start} to {report.window_end}" if report.forecasts else "none"
+    mae = f"{report.mae:.2f} °C" if report.mae is not None else "n/a"
+    print(f"Target:    {report.target}")
+    print(f"Forecasts: {report.forecasts} with observations ({window})")
+    print(f"MAE:       {mae} (limit {report.max_mae:.2f} °C)")
+    if not report.enough_data:
+        print("Status:    not enough forecasts yet")
+    else:
+        print(f"Status:    {'ALERT, retraining is needed' if report.alert else 'ok'}")
+
+
+def _monitor(args: argparse.Namespace) -> int:
+    """Check recent forecasts against observed weather."""
+
+    def run() -> None:
+        folder = args.config_dir
+        report = run_monitoring(
+            load_settings(folder), load_model_settings(folder), load_monitoring_settings(folder)
+        )
+        _print_report(report)
+
+    return _guarded(run, "Monitoring")
+
+
 def _run_api(config_dir: Path, host: str, port: int) -> None:
     """Start the forecast API until stopped."""
     app_module = _load_optional_module("skycast.api.app")
@@ -261,6 +293,7 @@ def _build_parser() -> argparse.ArgumentParser:
     model_actions = model.add_subparsers(dest="action", required=True)
     _add_command(model_actions, "train", "train, score, and register the model", _train_model)
     _add_command(model_actions, "predict", "forecast with the latest model now", _predict)
+    _add_command(model_actions, "monitor", "check recent forecasts against the weather", _monitor)
     serve = _add_command(groups, "serve", "serve real-time forecasts over HTTP", _serve)
     serve.add_argument("--host", default=DEFAULT_HOST)
     serve.add_argument("--port", type=int, default=DEFAULT_API_PORT)

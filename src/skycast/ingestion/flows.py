@@ -15,6 +15,7 @@ from skycast.errors import TemporarySourceError
 from skycast.ingestion.client import WeatherResponse
 from skycast.ingestion.ingest import IngestResult
 from skycast.ingestion.runner import UpdateSummary, fetch_source, record_source, summarize_update
+from skycast.monitoring.flows import monitor_weather
 from skycast.prediction.flows import predict_weather
 from skycast.prefect_logging import level_extra_loggers
 
@@ -22,6 +23,7 @@ MAX_CONCURRENT_RUNS = 1
 RECENT_DEPLOYMENT = "recent"
 ARCHIVE_DEPLOYMENT = "archive"
 PREDICT_DEPLOYMENT = "predict"
+MONITOR_DEPLOYMENT = "monitor"
 
 
 def _is_temporary(_task: Any, _task_run: Any, state: Any) -> bool:
@@ -89,6 +91,9 @@ def build_deployments(settings: Settings, config_dir: Path) -> list[RunnerDeploy
         ),
         predict_weather.to_deployment(
             name=PREDICT_DEPLOYMENT, cron=settings.schedule.predict_cron, parameters=parameters
+        ),
+        monitor_weather.to_deployment(
+            name=MONITOR_DEPLOYMENT, cron=settings.schedule.monitor_cron, parameters=parameters
         ),
     ]
 

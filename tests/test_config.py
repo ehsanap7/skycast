@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from skycast.config import load_model_settings, load_settings
+from skycast.config import load_model_settings, load_monitoring_settings, load_settings
 from skycast.errors import ConfigError
 
 VALID_CITY = """cities:
@@ -40,6 +40,7 @@ schedule:
   recent_cron: "10 */4 * * *"
   archive_cron: "40 6 * * *"
   predict_cron: "30 8 * * *"
+  monitor_cron: "0 9 * * *"
   retries: 3
   retry_base_seconds: 30
 """
@@ -191,3 +192,28 @@ def test_invalid_model_config_raises_config_error(tmp_path: Path, model: str, me
     """Invalid model settings are rejected."""
     with pytest.raises(ConfigError, match=message):
         load_model_settings(write_model_config(tmp_path, model))
+
+
+def test_monitoring_settings_load_from_the_project_config() -> None:
+    """The project monitoring config is valid."""
+    settings = load_monitoring_settings()
+
+    assert settings.min_forecasts <= settings.window_days
+    assert settings.max_mae > 0
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        ("window_days: 14\nmax_mae: 0\nmin_forecasts: 7\n", "max_mae"),
+        ("window_days: 5\nmax_mae: 4.0\nmin_forecasts: 7\n", "min_forecasts"),
+    ],
+)
+def test_invalid_monitoring_settings_are_rejected(
+    tmp_path: Path, content: str, message: str
+) -> None:
+    """The limit must be positive and the minimum must fit in the window."""
+    (tmp_path / "monitoring.yaml").write_text(content)
+
+    with pytest.raises(ConfigError, match=message):
+        load_monitoring_settings(tmp_path)

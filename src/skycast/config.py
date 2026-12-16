@@ -71,6 +71,7 @@ class ScheduleSettings:
     recent_cron: str
     archive_cron: str
     predict_cron: str
+    monitor_cron: str
     retries: int
     retry_base_seconds: int
 
@@ -94,6 +95,15 @@ class ModelSettings:
 
     target: str
     test_start: date
+
+
+@dataclass(frozen=True, slots=True)
+class MonitoringSettings:
+    """How recent forecast accuracy is judged."""
+
+    window_days: int
+    max_mae: float
+    min_forecasts: int
 
 
 def _read_yaml(path: Path) -> Mapping[str, Any]:
@@ -305,6 +315,7 @@ def _parse_schedule(raw: Mapping[str, Any]) -> ScheduleSettings:
         recent_cron=_parse_cron(schedule, "recent_cron"),
         archive_cron=_parse_cron(schedule, "archive_cron"),
         predict_cron=_parse_cron(schedule, "predict_cron"),
+        monitor_cron=_parse_cron(schedule, "monitor_cron"),
         retries=_parse_int_range(schedule, "retries", 1, 10),
         retry_base_seconds=_parse_int_range(schedule, "retry_base_seconds", 0, 3600),
     )
@@ -340,4 +351,23 @@ def load_model_settings(config_dir: Path = DEFAULT_CONFIG_DIR) -> ModelSettings:
     model = _read_yaml(config_dir.resolve() / "model.yaml")
     return ModelSettings(
         target=_field(model, "target", str), test_start=_parse_date(model, "test_start")
+    )
+
+
+def _parse_positive_float(raw: Mapping[str, Any], key: str) -> float:
+    """Read a number that must be above zero."""
+    value = _field(raw, key, (int, float))
+    if isinstance(value, bool) or value <= 0:
+        raise ConfigError(f"{key} must be a positive number")
+    return float(value)
+
+
+def load_monitoring_settings(config_dir: Path = DEFAULT_CONFIG_DIR) -> MonitoringSettings:
+    """Load and validate monitoring settings."""
+    raw = _read_yaml(config_dir.resolve() / "monitoring.yaml")
+    window_days = _parse_int_range(raw, "window_days", 1, 365)
+    return MonitoringSettings(
+        window_days=window_days,
+        max_mae=_parse_positive_float(raw, "max_mae"),
+        min_forecasts=_parse_int_range(raw, "min_forecasts", 1, window_days),
     )
