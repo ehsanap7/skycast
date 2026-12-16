@@ -90,7 +90,12 @@ def test_deployments_use_configured_schedules(project: Path) -> None:
     deployments = build_deployments(settings, project)
 
     crons = {item.name: item.schedules[0].schedule.cron for item in deployments}
-    assert crons == {"recent": "10 */4 * * *", "archive": "40 6 * * *", "predict": "30 8 * * *"}
+    assert crons == {
+        "recent": "10 */4 * * *",
+        "archive": "40 6 * * *",
+        "predict": "30 8 * * *",
+        "monitor": "0 9 * * *",
+    }
     assert all(item.parameters["config_dir"] == str(project.resolve()) for item in deployments)
 
 
@@ -104,5 +109,5 @@ def test_schedule_command_serves_one_run_at_a_time(
     exit_code = main(["data", "schedule", "--config-dir", str(project)])
 
     assert exit_code == 0
-    assert len(calls[0][0]) == 3
+    assert len(calls[0][0]) == 4
     assert calls[0][1]["limit"] == 1

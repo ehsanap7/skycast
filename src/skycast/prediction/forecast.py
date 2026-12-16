@@ -68,9 +68,14 @@ def predict_latest(store: DatasetStore, city_slug: str, predicted_at: datetime) 
     return make_forecast(registered, latest, city_slug, predicted_at)
 
 
+def forecasts_prefix(city_slug: str, target: str) -> str:
+    """Return the folder that holds a city's forecasts for one target."""
+    return f"{PREDICTIONS_FOLDER}/city={city_slug}/{target}"
+
+
 def forecast_key(forecast: Forecast) -> str:
     """Return where a forecast is stored: one file per city, target, and target day."""
-    folder = f"{PREDICTIONS_FOLDER}/city={forecast.city}/{forecast.target}"
+    folder = forecasts_prefix(forecast.city, forecast.target)
     return f"{folder}/{forecast.target_date.isoformat()}.json"
 
 

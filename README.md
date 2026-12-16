@@ -207,6 +207,26 @@ that the API is up, and interactive docs are at <http://127.0.0.1:8000/docs>.
 In Docker Compose the API runs as the `skycast-api` service on port 8000
 (`SKYCAST_API_PORT` changes it).
 
+### Monitoring and retraining
+
+```bash
+uv run --env-file .env skycast model monitor
+```
+
+This pairs every stored forecast with the high that was later observed (from silver, with the
+same daily rules as the features), takes the latest `window_days` with observations, and
+computes the MAE. Settings live in `config/monitoring.yaml`:
+
+| Setting | Meaning |
+|---|---|
+| `window_days` | How many recent target days are scored |
+| `max_mae` | Alert when the MAE in °C is above this |
+| `min_forecasts` | No alert with fewer scored forecasts than this |
+
+The report is saved to `monitoring/city=<slug>/<target>/report.json`. The scheduler runs the
+`monitor-weather` job daily at `monitor_cron` (09:00 UTC by default). On an alert it logs a
+warning and retrains; the new model is registered only if it still beats persistence.
+
 ### Web app
 
 ```bash
@@ -290,11 +310,11 @@ skycast/
 
 ## Roadmap
 
-- [ ] **Phase 0: Setup.** Project skeleton, tooling, CI, contributor guide
-- [ ] **Phase 1: Process Data.** Collection (historical + hourly API), preprocessing, feature engineering, feature store
-- [ ] **Phase 2: Develop Model.** Baselines, training, tuning, evaluation, MLflow tracking and registry
-- [ ] **Phase 3: Deploy.** Batch + real-time inference (FastAPI), Streamlit app, Docker
-- [ ] **Phase 4: Monitor.** Drift and performance monitoring, alerting, scheduling, retraining loop
+- [x] **Phase 0: Setup.** Project skeleton, tooling, CI, contributor guide
+- [x] **Phase 1: Process Data.** Collection (historical + hourly API), preprocessing, feature engineering, feature store
+- [ ] **Phase 2: Develop Model.** v1 done (linear model for tomorrow's high, persistence baseline, registry with model cards); next: 7-day targets, backtest, tuning, MLflow
+- [x] **Phase 3: Deploy.** Batch + real-time inference (FastAPI), Streamlit app, Docker
+- [ ] **Phase 4: Monitor.** v1 done (forecast accuracy, alert, scheduled retraining); next: data drift and system health
 - [ ] *Optional:* cloud deployment
 
 ## Development workflow
